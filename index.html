@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0910" />
+    <meta name="description" content="ネオンとシャボン玉の夜のボールプールを歩ける 3D ワールド" />
+    <title>Night Ball Pool</title>
+    <link rel="preload" href="night_intro.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0910; overflow: hidden; font: 12px/1.5 ui-monospace, monospace; color: #eee; }
+      [hidden] { display: none !important; }
+      /* HUD の色。地は明るい部屋の上でも字が読める濃さにする（背後が白でも白い字で 12:1、淡い字で 8:1） */
+      :root { --ink: #fff; --ink-soft: #d3d6f6; --glow: #7ee8ff; --veil: #17153ce0; --line: #ffffff59; --iris: linear-gradient(135deg, #9ff3ffcc, #d6c2ff99 30%, #ffffff26 52%, #ffc4ee99 76%, #9ff3ff99); --ui: 'Avenir Next', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+      #view { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+      #stats { position: fixed; left: 8px; top: 8px; max-width: calc(100vw - 92px); box-sizing: border-box; overflow: hidden; padding: 6px 10px; background: #000a; white-space: pre; pointer-events: none; }
+      #layers { position: fixed; right: 8px; top: calc(max(16px, env(safe-area-inset-top)) + 52px); max-height: calc(100dvh - 90px); overflow: auto; width: 268px; padding: 6px 8px; background: #000b; border: 1px solid #fff2; border-radius: 6px; user-select: none; }
+      body.compare #layers { left: 8px; top: 88px; right: auto; }
+      @media (max-width: 640px) { #layers { left: 8px; top: 96px; right: auto; } }
+      .layer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: bold; }
+      .layer-body { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+      .layer-row { display: grid; grid-template-columns: 98px 1fr 34px; align-items: center; gap: 6px; }
+      .layer-row input[type='range'] { width: 100%; margin: 0; accent-color: #7ee8ff; cursor: pointer; }
+      .layer-val { text-align: right; color: #ccc; }
+      #layers button { font: inherit; color: #ddd; background: #ffffff14; border: 1px solid #ffffff26; border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+      #layers button:hover { background: #ffffff26; }
+      .layer-toggle { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #layers button.layer-toggle.is-on { color: #fff; background: #48b8ff38; border-color: #7ee8ff99; }
+      .layer-actions { display: flex; gap: 6px; margin-top: 2px; }
+      .layer-actions button { flex: 1; }
+      #hint { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 20px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 9px 22px; border: 1px solid #ffffff40; border-radius: 24px; background: var(--veil); box-shadow: 0 0 24px #7ee8ff26; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 12px/1.6 var(--ui); letter-spacing: 0.08em; color: var(--ink); pointer-events: none; }
+      #hint span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+      #hint kbd { box-sizing: border-box; min-width: 22px; padding: 0 6px; border: 1px solid #ffffff80; border-bottom-width: 2px; border-radius: 5px; font: 600 11px/18px var(--ui); letter-spacing: 0.04em; text-align: center; }
+      #touch { display: none; position: fixed; inset: auto 0 0; justify-content: space-between; align-items: flex-end; padding: 20px max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); pointer-events: none; font: 600 10px/1 var(--ui); }
+      body.touch #touch { display: flex; }
+      body.touch #hint { display: none; }
+      body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+      #stick, #jump { box-sizing: border-box; display: grid; place-items: center; border: 1px solid #ffffffb3; border-radius: 50%; box-shadow: 0 0 0 1px #17153c59, 0 2px 14px #17153c59; pointer-events: auto; touch-action: none; }
+      #stick { width: 100px; height: 100px; background: radial-gradient(circle, #17153c40 40%, #17153c73 72%, #9ff3ff59); }
+      #stick.active { border-color: var(--glow); box-shadow: 0 0 22px #7ee8ffa6; }
+      #stick div { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 14%, #eef0ffe6 40%, #d6c2ffd9 72%, #9ff3ffe6); box-shadow: 0 2px 10px #17153c80; }
+      #jump { width: 60px; height: 60px; padding: 0; align-content: center; gap: 3px; color: var(--ink); font: inherit; letter-spacing: 0.04em; background: var(--veil); }
+      #jump::before { content: ''; width: 9px; height: 9px; margin: 3px auto 0; border: solid currentColor; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg); }
+      #jump.active { background: #4a3f8ae6; border-color: var(--glow); transform: scale(0.95); box-shadow: 0 0 22px #7ee8ffa6; }
+      /* 設定のボタンとパネル（settingsPanel.ts） */
+      #settings-button { position: fixed; z-index: 6; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 1px solid #ffffffb3; border-radius: 50%; background: var(--veil); box-shadow: 0 0 18px #7ee8ff40; color: var(--ink); cursor: pointer; transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.4s ease; }
+      #settings-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.2; filter: drop-shadow(0 0 4px var(--glow)); transition: transform 0.35s ease; }
+      #settings-button:hover, #settings-button[aria-expanded='true'] { border-color: var(--glow); box-shadow: 0 0 22px #7ee8ff8c; }
+      #settings-button[aria-expanded='true'] svg { transform: rotate(90deg); fill: currentColor; }
+      #settings-panel { position: fixed; z-index: 5; right: max(16px, env(safe-area-inset-right)); top: calc(max(16px, env(safe-area-inset-top)) + 54px); width: 340px; max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - 70px); box-sizing: border-box; display: flex; flex-direction: column; border-radius: 20px; background: var(--veil); box-shadow: 0 18px 50px #0b0a2466; backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); font: 13px/1.5 var(--ui); color: var(--ink); color-scheme: dark; outline: none; animation: panel-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+      /* シャボン玉の膜のような遊色の縁 */
+      #settings-panel::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: var(--iris); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+      .set-head { display: flex; align-items: center; gap: 10px; margin: 0 20px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
+      .set-head svg { width: 14px; height: 14px; fill: var(--ink); filter: drop-shadow(0 0 4px var(--glow)); }
+      .set-title { flex: 1; margin: 0; font: italic 800 26px/1.3 'Intro Bodoni', 'Bodoni Moda', 'Bodoni 72', Didot, serif; letter-spacing: 0.06em; }
+      .set-close { width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); font: 200 28px/1 var(--ui); cursor: pointer; }
+      .set-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 8px; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
+      .set-section { position: relative; margin-top: 12px; }
+      .set-heading { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.26em; color: var(--ink-soft); }
+      .set-custom { position: absolute; right: 0; top: 0; padding: 0 9px; border: 1px solid #d6c2ff; border-radius: 9px; font-size: 10px; line-height: 16px; letter-spacing: 0.14em; color: #eadfff; }
+      .set-choices { display: flex; gap: 6px; }
+      .set-choices.is-tier { display: grid; grid-template-columns: repeat(4, 1fr); }
+      .set-choices.is-tier .set-choice:first-child { grid-column: 1 / -1; }
+      .set-choices.is-tier .set-choice:first-child span { flex-direction: row; justify-content: space-between; padding: 0 16px; }
+      .set-choice { flex: 1; position: relative; display: grid; cursor: pointer; }
+      .set-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+      .set-choice span { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 36px; border: 1px solid #ffffff40; border-radius: 18px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; pointer-events: none; transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
+      .set-choice small { font-size: 10px; letter-spacing: 0.08em; color: var(--ink-soft); }
+      .set-choice:hover span { border-color: #ffffff99; }
+      .set-choice input:checked + span { border-color: var(--glow); background: linear-gradient(135deg, #7ee8ff40, #d6c2ff40 60%, #ffc4ee40); box-shadow: 0 0 14px #7ee8ff59, inset 0 0 8px #ffffff26; font-weight: 600; }
+      .set-details { margin-top: 10px; }
+      .set-details summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; border-block: 1px solid #ffffff26; letter-spacing: 0.1em; list-style: none; cursor: pointer; }
+      .set-details summary::-webkit-details-marker { display: none; }
+      .set-details summary::after { content: ''; width: 7px; height: 7px; margin-right: 4px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); transition: transform 0.25s ease; }
+      .set-details[open] summary::after { transform: rotate(225deg); }
+      .set-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 3px 0; border-bottom: 1px solid #ffffff1a; cursor: pointer; }
+      .set-text { flex: 1; display: flex; flex-direction: column; }
+      .set-name { display: flex; align-items: center; gap: 8px; }
+      .set-note { display: block; font-size: 11px; color: var(--ink-soft); }
+      .set-heavy { padding: 0 6px; border: 1px solid #d6c2ff99; border-radius: 8px; font-size: 9px; line-height: 14px; letter-spacing: 0.1em; color: #e4d6ff; }
+      .set-switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border: 1px solid #ffffff80; border-radius: 11px; cursor: pointer; transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
+      .set-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #c3c4e4; transition: transform 0.2s ease, background-color 0.2s ease; }
+      .set-switch:checked { border-color: var(--glow); background: #7ee8ff4d; box-shadow: 0 0 10px #7ee8ff59; }
+      .set-switch:checked::after { transform: translateX(18px); background: #fff; }
+      .set-block { padding-top: 8px; }
+      .set-block .set-choices { margin-top: 7px; }
+      .set-status { margin: 0 20px; padding: 8px 0 10px; border-top: 1px solid var(--line); min-height: 17px; font-size: 11px; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-soft); }
+      #settings-button:focus-visible, .set-close:focus-visible, .set-details summary:focus-visible, .set-switch:focus-visible, .set-choice input:focus-visible + span { outline: 2px solid var(--glow); outline-offset: 2px; }
+      .set-choice input:focus-visible { outline: none; }
+      @keyframes panel-in { from { opacity: 0; transform: translateY(-8px); } }
+      @media (max-width: 640px), (max-height: 520px) {
+        #settings-panel { top: auto; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(420px, 100vw - 16px); max-height: min(78dvh, 100dvh - 76px); }
+      }
+      /* 横向きのスマホは高さが足りないので、上端まで使う */
+      @media (max-height: 520px) {
+        #settings-panel { z-index: 7; max-height: calc(100dvh - 16px - env(safe-area-inset-bottom)); }
+        .set-head { padding: 2px 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { #settings-panel { animation: none; } #settings-button, #settings-button svg, .set-choice span, .set-switch, .set-switch::after, .set-details summary::after { transition: none; } }
+      #reference { display: none; }
+      body.compare { display: flex; align-items: center; overflow: auto; }
+      body.compare #view, body.compare #reference { display: block; width: 50vw; height: 37.5vw; }
+      /* 冒頭の PV。書体は Bodoni Moda ExtraBold Italic（OFL）を、英数字と一部の記号だけに削ったもの */
+      @font-face { font-family: 'Intro Bodoni'; src: url('night_intro.woff2') format('woff2'); font-style: italic; font-weight: 800; font-display: swap; }
+      /* PV の間は映像を 16:9 で中央に置く。操作の表示は、歩き始めるまで隠す */
+      body.intro-stage { background: #000; }
+      /* 位置と大きさは 1px に丸める。全画面へ替えた後の合成の枠（intro/index.ts の containBox）と合わせるため */
+      body.intro-stage #view { --width: round(nearest, min(100vw, 100dvh * 16 / 9), 1px); --height: round(nearest, min(100dvh, 100vw * 9 / 16), 1px); position: fixed; left: round(nearest, (100vw - var(--width)) / 2, 1px); top: round(nearest, (100dvh - var(--height)) / 2, 1px); width: var(--width); height: var(--height); }
+      #stats, #layers, #hint, #touch { transition: opacity 0.4s ease; }
+      body.intro-hud :is(#stats, #layers, #hint, #touch, #settings-button, #settings-panel) { visibility: hidden; opacity: 0; transition: none; }
+      #intro { position: fixed; inset: 0; z-index: 10; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font: 13px/1.5 'Avenir Next', 'Century Gothic', system-ui, sans-serif; color: #fff; }
+      #intro[hidden], #intro [hidden] { display: none; }
+      /* 地は PV の冒頭の背景（graphics.ts の backColor）と同じ色と向き */
+      .intro-load { position: absolute; inset: 0; background: linear-gradient(139deg, #b5b9e7 14%, #869bd4 50%, #557cb1 86%); }
+      .intro-load.is-done { opacity: 0; transition: opacity 0.5s ease 0.3s; }
+      .intro-load.is-done > * { opacity: 0; transition: opacity 0.3s ease; }
+      .intro-load.is-dissolving { opacity: 0; transition: opacity 0.6s ease; }
+      .intro-center { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 18px; pointer-events: none; }
+      .intro-word, .intro-skip { font-family: 'Intro Bodoni', 'Bodoni Moda', 'Bodoni 72', Didot, serif; font-style: italic; font-weight: 800; }
+      .intro-word { margin: 0; font-size: clamp(44px, 9vw, 92px); line-height: 1.1; letter-spacing: 0.04em; }
+      .intro-progress { position: relative; width: min(240px, 60vw); height: 1px; background: #ffffff4d; }
+      .intro-progress-fill, .intro-progress-head { position: absolute; inset: 0; transition: transform 1s ease-out; }
+      .intro-progress-fill { background: #fff; transform: scaleX(0); transform-origin: left; }
+      .intro-progress-head svg { position: absolute; left: -9px; top: -8.5px; width: 18px; height: 18px; fill: #fff; filter: drop-shadow(0 0 4px #7ee8ff); }
+      .intro-load-sound, .intro-sound { margin: 0; font-size: 12px; letter-spacing: 0.22em; text-shadow: 0 1px 6px #1c2a6680; white-space: nowrap; }
+      .intro-rule { position: absolute; top: 19.4%; bottom: 19.4%; width: 1.5px; background: #fff9; animation: intro-grow 1.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .intro-rule.is-left { left: 3.7%; transform-origin: top; }
+      .intro-rule.is-right { right: 3.7%; transform-origin: bottom; }
+      .intro-bubble { position: absolute; left: var(--x); bottom: -90px; width: var(--size); height: var(--size); border-radius: 50%; border: 1px solid #ffffff73; background: radial-gradient(circle at 32% 28%, #fff 0 4%, #fff0 15%), radial-gradient(circle at 70% 76%, #ffc4ee66, #fff0 38%), radial-gradient(circle, #fff0 56%, #9ff3ff40 78%, #d6c2ff59); animation: intro-rise var(--time) linear var(--delay) infinite; }
+      @keyframes intro-grow { from { transform: scaleY(0); } }
+      @keyframes intro-rise { 0% { transform: translate(0, 0); } 50% { transform: translate(18px, -60vh); } 100% { transform: translate(-8px, calc(-100vh - 180px)); } }
+      @keyframes intro-in { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .intro-rule, .intro-bubble { animation: none; } .intro-bubble { bottom: var(--delay-y); } }
+      .intro-bar { position: absolute; background: #000; pointer-events: none; }
+      .intro-sound { position: absolute; left: 50%; bottom: max(30px, env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: none; }
+      .intro-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); min-width: 44px; min-height: 44px; padding: 8px 12px; font-size: 20px; letter-spacing: 0.12em; color: #fff; background: none; border: 0; text-shadow: 0 0 2px #1c2a6699, 0 1px 8px #1c2a6699; cursor: pointer; animation: intro-in 0.4s ease 0.6s both; }
+      .intro-skip span { display: inline-block; transition: transform 0.25s ease; }
+      .intro-skip:hover span { transform: translateX(4px); }
+      .intro-skip:focus-visible { outline: 2px solid #7ee8ff; outline-offset: 2px; }
+      @media (max-width: 640px) { .intro-sound { bottom: 76px; } }
+    </style>
+    <script type="module" crossorigin src="./assets/night-C9gKfM2l.js"></script>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <img id="reference" alt="リファレンス" />
+    <div id="stats" hidden></div>
+    <div id="layers" hidden></div>
+    <div id="hint" hidden>
+      <span>クリックで視点操作（<kbd>Esc</kbd> で解除）</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印で移動</span>
+      <span><kbd>Space</kbd> / <kbd>E</kbd> ジャンプ</span>
+      <span><kbd>O</kbd> 設定</span>
+    </div>
+    <div id="touch"><div id="stick"><div></div></div><button id="jump" type="button">ジャンプ</button></div>
+    <div id="intro" hidden>
+      <div class="intro-load">
+        <span class="intro-bubble" style="--x: 9%; --size: 46px; --time: 13s; --delay: -2s; --delay-y: 30%"></span>
+        <span class="intro-bubble" style="--x: 21%; --size: 22px; --time: 10s; --delay: -7s; --delay-y: 62%"></span>
+        <span class="intro-bubble" style="--x: 34%; --size: 14px; --time: 12s; --delay: -4s; --delay-y: 12%"></span>
+        <span class="intro-bubble" style="--x: 66%; --size: 18px; --time: 11s; --delay: -9s; --delay-y: 78%"></span>
+        <span class="intro-bubble" style="--x: 79%; --size: 58px; --time: 15s; --delay: -6s; --delay-y: 48%"></span>
+        <span class="intro-bubble" style="--x: 90%; --size: 26px; --time: 12s; --delay: -1s; --delay-y: 20%"></span>
+        <span class="intro-rule is-left"></span>
+        <span class="intro-rule is-right"></span>
+        <div class="intro-center">
+          <p class="intro-word">Loading</p>
+          <div class="intro-progress">
+            <div class="intro-progress-fill"></div>
+            <div class="intro-progress-head"><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-10A10 10 0 0 0 10 0A10 10 0 0 0 0 10A10 10 0 0 0-10 0A10 10 0 0 0 0-10Z" /></svg></div>
+          </div>
+          <p class="intro-load-sound">Click for sound</p>
+        </div>
+      </div>
+      <div class="intro-bar" hidden></div>
+      <div class="intro-bar" hidden></div>
+      <p class="intro-sound" hidden>Click for sound</p>
+      <button class="intro-skip" type="button" aria-label="Skip the intro" hidden>SKIP <span>&gt;&gt;</span></button>
+    </div>
+  </body>
+</html>
